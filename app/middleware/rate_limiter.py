@@ -19,7 +19,7 @@ local window = tonumber(ARGV[2])
 local limit = tonumber(ARGV[3])
 local window_start = now - window 
 
--- Remove timestamps older than the widnow 
+-- Remove timestamps older than the window 
 redis.call('ZREMRANGEBYSCORE', key, '-inf', window_start)
 -- Count Requests still inside the window 
 local count = redis.call('ZCARD', key)
@@ -37,7 +37,7 @@ end
 class RateLimiterMiddleware(BaseHTTPMiddleware): 
     def __init__(self, app):
         super().__init__(app)
-        self.lua.sha = None 
+        self._lua_sha = None 
 
     def _get_client_ip(self, request: Request) -> str:
 
@@ -55,6 +55,13 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         elif api_key.startswith("free_"):
             return "free" 
         return "default" 
+    
+    async def _load_script(self, r: redis.Redis) -> str:
+        """Load Lua script into Redis and cache its SHA for reuse."""
+        if not self._lua_sha:
+            self._lua_sha = await r.script_load(SLIDING_WINDOW_LUA)
+        return self._lua_sha 
+
     
     async def dispatch(self, request: Request, call_next):
 
@@ -89,6 +96,8 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
 
         if not allowed:
             headers["Retry-After"] = str(window)
+            headers["Access-Control-Allow-Origin"] = "*"
+
             return JSONResponse(
                 status_code=429,
                 content={

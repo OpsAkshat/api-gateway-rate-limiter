@@ -28,19 +28,9 @@ app.add_middleware(
 
 
 
-
-
-
-
-
-
-
-
-
-
 app.include_router(products.router)
 
-app.middleware(RateLimiterMiddleware)
+app.add_middleware(RateLimiterMiddleware)
 
 @app.get("/health")
 async def health_check(r: redis.Redis = Depends(get_redis)):

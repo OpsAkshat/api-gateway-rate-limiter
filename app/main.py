@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Depends 
 from app.core.redis_client import get_redis 
 import redis.asyncio as redis 
-from app.routers import products
+from app.routers import gateway, products , weather
 from app.middleware.rate_limiter import RateLimiterMiddleware 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -27,8 +27,9 @@ app.add_middleware(
 )
 
 
-
 app.include_router(products.router)
+app.include_router(weather.router)
+app.include_router(gateway.router)
 
 app.add_middleware(RateLimiterMiddleware)
 

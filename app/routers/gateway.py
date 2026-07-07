@@ -65,4 +65,3 @@ async def cache_status(r: redis.Redis = Depends(get_redis)):
         "entries": result
     }
 
-s

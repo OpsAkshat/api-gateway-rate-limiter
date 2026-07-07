@@ -36,4 +36,4 @@ async def get_weather(city: str, response: Response, r: redis.Redis = Depends(ge
 
     await set_cache(r, cache_key, data, CACHE_TTL["weather"])
     response.headers["X-Cache"] = "MISS"
-    return datas
+    return data

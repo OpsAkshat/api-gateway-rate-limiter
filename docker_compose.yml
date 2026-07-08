@@ -1,0 +1,55 @@
+version: "3.9"
+
+services:
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis-gateway
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  mock-products:
+    build:
+      context: .
+      dockerfile: Dockerfile.downstream
+    container_name: mock-products
+    command: uvicorn downstream_services.mock_products:app --host 0.0.0.0 --port 8001
+    ports:
+      - "8001:8001"
+    restart: unless-stopped
+
+  mock-weather:
+    build:
+      context: .
+      dockerfile: Dockerfile.downstream
+    container_name: mock-weather
+    command: uvicorn downstream_services.mock_weather:app --host 0.0.0.0 --port 8002
+    ports:
+      - "8002:8002"
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_HOST=redis
+      - PRODUCTS_SERVICE_URL=http://mock-products:8001
+      - WEATHER_SERVICE_URL=http://mock-weather:8002
+    depends_on:
+      redis:
+        condition: service_healthy
+      mock-products:
+        condition: service_started
+      mock-weather:
+        condition: service_started
+    restart: unless-stopped

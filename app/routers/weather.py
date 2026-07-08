@@ -1,5 +1,6 @@
 import httpx
-from fastapi import APIRouter, HTTPException, Depends, Response
+from fastapi import APIRouter, HTTPException, Depends
+from fastapi.responses import JSONResponse
 import redis.asyncio as redis
 
 from app.core.config import settings
@@ -11,14 +12,18 @@ router = APIRouter(prefix="/api/weather", tags=["Weather"])
 http_client = httpx.AsyncClient(base_url=settings.weather_service_url, timeout=5.0)
 
 @router.get("/{city}")
-async def get_weather(city: str, response: Response, r: redis.Redis = Depends(get_redis)):
+async def get_weather(city: str, r: redis.Redis = Depends(get_redis)):
     cache_key = f"weather:{city.lower()}"
 
     cached = await get_cached(r, cache_key)
     if cached:
-        response.headers["X-Cache"]     = "HIT"
-        response.headers["X-Cache-TTL"] = str(await r.ttl(cache_key))
-        return cached
+        return JSONResponse(
+            content=cached,
+            headers={
+                "X-Cache":     "HIT",
+                "X-Cache-TTL": str(await r.ttl(cache_key)),
+            }
+        )
 
     try:
         resp = await http_client.get(f"/weather/{city}")
@@ -35,5 +40,4 @@ async def get_weather(city: str, response: Response, r: redis.Redis = Depends(ge
         raise HTTPException(status_code=503, detail="Weather service unreachable")
 
     await set_cache(r, cache_key, data, CACHE_TTL["weather"])
-    response.headers["X-Cache"] = "MISS"
-    return data
+    return JSONResponse(content=data, headers={"X-Cache": "MISS"})

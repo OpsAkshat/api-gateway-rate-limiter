@@ -1,6 +1,6 @@
 import httpx
 from fastapi import APIRouter, HTTPException , Depends , Response
-
+from fastapi.responses import JSONResponse 
 import redis.asyncio as redis 
 from app.core.config import settings 
 from app.core.redis_client import get_redis 
@@ -21,8 +21,14 @@ async def get_products(response: Response, r: redis.Redis = Depends(get_redis)):
 # try cache first 
     cached = await get_cached(r, cache_key)
     if cached:
-        response.headers["X-Cache"] = "HIT"
-        response.headers["X-Cache-TTL"] = str(await r.ttl(cache_key))
+        return JSONResponse(
+            content=cached,
+            headers={
+                "X-Cache":     "HIT",
+                "X-Cache-TTL": str(await r.ttl(cache_key)),
+            }
+        )
+
 
 # cache miss 
     try: 
@@ -38,21 +44,23 @@ async def get_products(response: Response, r: redis.Redis = Depends(get_redis)):
 
 # storing in cache
     await set_cache(r, cache_key, data, CACHE_TTL["products_list"])
-
-    response.headers["X-Cache"] = "MISS"
-    return data 
+    return JSONResponse(content=data, headers={"X-Cache": "MISS"})
 
 
 @router.get("/{product_id}")
 async def get_product(product_id: str , response: Response, r: redis.Redis = Depends(get_redis)):
-    cache_key = f"products::{product_id}"
+    cache_key = f"products:{product_id}"
 
     cached = await get_cached(r, cache_key)
     if cached: 
-        response.headers["X-Cache"] = "HIT" 
-        response.headers["X-Cache-TTL"] = str(await r.ttl(cache_key))
-        return cached 
-   
+        return JSONResponse(
+            content=cached,
+            headers={
+                "X-Cache":     "HIT",
+                "X-Cache-TTL": str(await r.ttl(cache_key)),
+            }
+        )
+
     try: 
         response = await http_client.get(f"/products/{product_id}")
         response.raise_for_status()
@@ -68,9 +76,7 @@ async def get_product(product_id: str , response: Response, r: redis.Redis = Dep
         raise HTTPException(status_code=503, detail="Downstream service unreachable")    
     
     await set_cache(r, cache_key, data, CACHE_TTL["product_single"])
-
-    response.headers["X-Cache"] = "MISS"
-    return data 
+    return JSONResponse(content=data, headers={"X-Cache": "MISS"}) 
 
 @router.delete("/{product_id}/cache")
 async def invalidate_product_cache(product_id: str, r: redis.Redis = Depends(get_redis)): 

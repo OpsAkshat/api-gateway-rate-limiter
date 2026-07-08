@@ -11,10 +11,13 @@ CACHE_TTL = {
 async def get_cached(r: redis.Redis, key: str) -> Any | None: 
     try:
         data = await r.get(key)
-        if data: 
-            return json.loads(data)
+        print(f"[Cache GET] key={key} | found={data is not None}")
+        if data:
+            parsed = json.loads(data)
+            print("[Cache GET] parsed successfully")
+            return parsed
     except Exception as e:
-        print(f"[Cache GET error] {key}: {e}")
+        print("[Cache GET error] key=" + key + " | error=" + str(e))
     return None
 
 
